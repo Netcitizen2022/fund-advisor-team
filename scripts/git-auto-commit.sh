@@ -48,11 +48,23 @@ EXIT_CODE=$?
 if [ $EXIT_CODE -eq 0 ]; then
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] ✅ commit $(git rev-parse --short HEAD): $MSG" >> "$LOG"
     if [ "$AUTO_PUSH" = "true" ] && git remote get-url origin &>/dev/null; then
-        git push origin main >> "$LOG" 2>&1
-        if [ $? -eq 0 ]; then
-            echo "[$(date '+%Y-%m-%d %H:%M:%S')] ☁️  push 成功 → GitHub" >> "$LOG"
-        else
-            echo "[$(date '+%Y-%m-%d %H:%M:%S')] ⚠️  push 失败（网络问题？），本地 commit 已保留" >> "$LOG"
+        # 2026-12-13 加重试：SSH 偶发被断（Connection closed by ... port 22）会让推送静默积压。
+        # 最多 3 次，退避 10s / 30s；仍失败则保留本地 commit，下次变更随新的 push 一并补上。
+        PUSH_OK=0
+        for ATTEMPT in 1 2 3; do
+            if git push origin main >> "$LOG" 2>&1; then
+                PUSH_OK=1
+                echo "[$(date '+%Y-%m-%d %H:%M:%S')] ☁️  push 成功 → GitHub（第 $ATTEMPT 次尝试）" >> "$LOG"
+                break
+            fi
+            if [ "$ATTEMPT" -lt 3 ]; then
+                BACKOFF=$([ "$ATTEMPT" -eq 1 ] && echo 10 || echo 30)
+                echo "[$(date '+%Y-%m-%d %H:%M:%S')] ⚠️  push 失败（第 $ATTEMPT 次），${BACKOFF}s 后重试" >> "$LOG"
+                sleep "$BACKOFF"
+            fi
+        done
+        if [ "$PUSH_OK" -eq 0 ]; then
+            echo "[$(date '+%Y-%m-%d %H:%M:%S')] ❌ push 三次均失败，本地 commit 已保留，下次变更时自动补推" >> "$LOG"
         fi
     fi
 else
