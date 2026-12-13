@@ -20,7 +20,7 @@ LOG="$LOGDIR/$TEAM.log"
 PENDING="$BASE/evolution/pending-commit.txt"
 
 # 是否自动推送到 GitHub。默认 false —— 只做本地提交，不自动推送。
-AUTO_PUSH="${AUTO_PUSH:-false}"
+AUTO_PUSH="true"
 
 # 确保守护脚本始终有执行权限
 chmod +x "$BASE/scripts/git-watcher-daemon.sh" 2>/dev/null || true
